@@ -139,6 +139,11 @@ final class App: NSObject, NSApplicationDelegate {
             recorder = try AVAudioRecorder(url: currentWav, settings: settings)
             guard recorder?.record() == true else { throw APIError(errorDescription: "Không ghi âm được — kiểm tra quyền Microphone") }
             NSSound(named: "Tink")?.play()
+            // Open the TLS connection while the user speaks; URLSession reuses it for the upload.
+            let host = Keychain.get()?.hasPrefix("sk-") == true ? "https://api.openai.com" : "https://api.elevenlabs.io"
+            var warm = URLRequest(url: URL(string: host)!)
+            warm.httpMethod = "HEAD"
+            URLSession.shared.dataTask(with: warm).resume()
             setIcon("mic.fill", tint: .systemRed)
         } catch { fail(error) }
     }

@@ -22,6 +22,8 @@ done
 lipo -create .build/hevi-arm64 .build/hevi-x86_64 -output Hevi.app/Contents/MacOS/hevi
 Hevi.app/Contents/MacOS/hevi --selftest
 cp Info.plist Hevi.app/Contents/
+mkdir -p Hevi.app/Contents/Resources
+cp Resources/AppIcon.icns Hevi.app/Contents/Resources/
 # shortcut: ad-hoc signature changes every build, so macOS may ask for Accessibility again; use a self-signed cert if that gets annoying.
 codesign --force --sign - Hevi.app
 rm -f Hevi.zip
