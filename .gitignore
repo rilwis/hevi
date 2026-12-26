@@ -1,7 +1,9 @@
+/dist/
+.build/
+win/target/
+.signing/
+.DS_Store
 .env
 samples/
 bench/.wav/
 bench/results/
-.build/
-Hevi.app/
-Hevi.zip

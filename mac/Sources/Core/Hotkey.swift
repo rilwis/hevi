@@ -30,15 +30,4 @@ struct Hotkey {
         recording = false; ignoreUp = true
         return .cancel
     }
-
-    static func selfTest() {
-        var h = Hotkey()
-        precondition(h.down(0) == .start && h.up(1) == .finish, "hold")
-        precondition(h.down(5) == .start && h.up(5.1) == .cancel, "short tap ignored")
-        precondition(h.down(5.3) == .start && h.up(5.4) == .none && h.locked, "double tap locks")
-        precondition(h.down(9) == .finish && h.up(9.1) == .none && !h.recording, "tap ends lock")
-        precondition(h.down(10) == .start && h.otherKey() == .cancel && h.up(11) == .none, "option+key cancels")
-        precondition(h.down(20) == .start && h.up(20.1) == .cancel && h.down(21) == .start && h.up(22) == .finish, "slow second press is a hold")
-        print("selftest ok")
-    }
 }

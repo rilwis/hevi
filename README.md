@@ -1,59 +1,79 @@
-# Hevi – Gõ tiếng Việt bằng giọng nói trên Mac
+# Hevi
 
-Giữ phím **Option bên phải**, nói, thả ra: chữ hiện ngay tại vị trí con trỏ, trong bất kỳ ứng dụng nào (Word, Chrome, Slack, Zalo, Notes…).
+Type Vietnamese with your voice, in any app. Hold a key, talk, let go: the text appears at the cursor.
 
-- Miễn phí, mã nguồn mở, rất nhẹ (dưới 1 MB, ~50 MB RAM).
-- Chất lượng nhận dạng tiếng Việt rất cao, hiểu cả từ tiếng Anh xen kẽ, tự thêm dấu câu.
-- Dùng API key của chính bạn (OpenAI hoặc ElevenLabs). Hevi không có máy chủ riêng, không thu thập dữ liệu.
-- Chạy trên macOS 13 trở lên, cả máy Apple Silicon (M1/M2/M3…) và Intel.
+**Download:** [macOS](https://github.com/rilwis/hevi/releases/latest/download/Hevi.dmg) · [Windows](https://github.com/rilwis/hevi/releases/latest/download/Hevi.exe)
 
-## Cài đặt
+- Free and very small: less than 0.5 MB.
+- Understands English words inside Vietnamese sentences and adds punctuation.
+- Uses your own OpenAI or ElevenLabs key. Hevi has no server and collects nothing.
 
-1. Tải **Hevi.zip**, giải nén, kéo **Hevi.app** vào thư mục **Applications**.
-2. Mở Hevi. Lần đầu macOS sẽ báo *"không thể mở vì không xác minh được nhà phát triển"* (Hevi miễn phí nên chưa đăng ký với Apple). Bấm **Done**, rồi vào **System Settings → Privacy & Security**, kéo xuống, bấm **Open Anyway** cạnh dòng Hevi, nhập mật khẩu máy.
-3. Dán API key khi Hevi hỏi (xem phần dưới).
-4. Cấp quyền **Accessibility**: System Settings → Privacy & Security → Accessibility → bật **Hevi**. Quyền này để Hevi nhận phím tắt và dán chữ vào ứng dụng khác.
-5. Cấp quyền **Microphone** khi được hỏi.
+## Install
 
-Biểu tượng micro 🎙 xuất hiện trên thanh menu là xong.
+### macOS
 
-## Lấy API key
+You need macOS 13 or later, on Apple Silicon or Intel.
 
-Chọn **một** trong hai:
+1. Download [**Hevi.dmg**](https://github.com/rilwis/hevi/releases/latest/download/Hevi.dmg) and open it.
+2. Drag **Hevi** onto **Applications**, then open it from there.
+3. Hevi is not notarized by Apple, so macOS blocks it the first time. Click **Done**, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Hevi. You only do this once.
+4. Paste your API key and allow the **Microphone**.
+5. Turn on **Hevi** in **System Settings → Privacy & Security → Accessibility**. Hevi needs this to see the hotkey and to paste into other apps.
+
+**Coming from 1.0.0?** Hevi now has a fixed signature, so macOS asks once more. Remove Hevi from the Accessibility list, add it again, and click **Always Allow** if macOS asks about the saved key. Later updates keep these permissions.
+
+### Windows
+
+You need 64-bit Windows 10 or 11, and a keyboard with a Right Ctrl key.
+
+1. Download [**Hevi.exe**](https://github.com/rilwis/hevi/releases/latest/download/Hevi.exe). There is nothing to install.
+2. Move it to a folder of your own, such as **Documents**, so it can update itself, and open it.
+3. The app has no paid certificate, so Windows may show a blue warning the first time. Click **More info**, then **Run anyway**.
+4. Paste your API key. Hevi then lives in the notification area, at the bottom right of the screen. If you don't see the microphone, click **^**.
+
+### Updates
+
+Hevi keeps itself up to date. It checks GitHub for a new version when it starts and then once a day, downloads it in the background and checks its signature. The new version is installed when you quit, or after Hevi has been left unused for 30 minutes.
+
+## Get an API key
+
+You need one of these:
 
 | | OpenAI | ElevenLabs |
 |---|---|---|
-| Lấy key | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | [elevenlabs.io](https://elevenlabs.io) → Developers → API Keys (bật quyền *Speech to Text*) |
-| Chất lượng tiếng Việt | Rất tốt | Tốt nhất, đặc biệt với từ tiếng Anh xen kẽ |
-| Chi phí ước tính | ~0,003 USD/phút nói | ~0,0035 USD/phút nói, có gói miễn phí hằng tháng |
+| Where | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | [elevenlabs.io](https://elevenlabs.io) → Developers → API Keys, with *Speech to Text* allowed |
+| Vietnamese | Very good | Best, above all with English words mixed in |
+| Price, about | $0.003 per minute | $0.0035 per minute, with a free monthly amount |
 
-Nói 30 phút mỗi ngày tốn khoảng 2–3 USD/tháng. Hevi tự nhận ra loại key (key OpenAI bắt đầu bằng `sk-`, key ElevenLabs bắt đầu bằng `sk_`). Đổi key: bấm biểu tượng micro → **Nhập API key…**. Key được lưu trong Keychain của máy.
+Talking 30 minutes a day costs about $3 a month. Hevi sees which key it is. To change it, click the microphone, then **API Key…**. The key is kept in Keychain on a Mac and in Credential Manager on Windows.
 
-## Cách dùng
+## Use
 
-- **Giữ Option phải** → nói → **thả ra**: chữ được chèn vào chỗ con trỏ.
-- **Nhấn nhanh hai lần Option phải**: ghi âm rảnh tay. **Nhấn thêm một lần** để kết thúc.
-- Biểu tượng: 🎙 sẵn sàng · đỏ = đang ghi · ⋯ = đang chuyển thành chữ · ⚠ = có lỗi (bấm vào để xem).
-- Lỗi mạng? Bấm biểu tượng → **Thử lại bản ghi cuối**, không cần nói lại.
+The key is **Right Option** on a Mac and **Right Ctrl** on Windows.
 
-Hevi dùng clipboard để dán chữ rồi trả lại nội dung clipboard cũ của bạn.
+- **Hold it**, talk, and **let go**. The text is typed at the cursor.
+- **Press it twice quickly** to record hands-free. **Press it once more** to stop.
+- The icon turns red while recording, shows dots while your speech becomes text, and a warning sign after an error. Click it to read the error.
+- No connection? Click the icon, then **Retry Last Recording**. You don't have to say it again.
 
-## Câu hỏi thường gặp
+Hevi pastes through the clipboard, then puts back what you had there.
 
-**Bấm phím không có gì xảy ra?** Kiểm tra Hevi đã bật trong Accessibility. Nếu vừa cập nhật Hevi, hãy tắt rồi bật lại Hevi trong danh sách đó.
+## Questions
 
-**Dữ liệu giọng nói đi đâu?** Đoạn ghi âm được gửi thẳng từ máy bạn tới OpenAI hoặc ElevenLabs (theo key bạn dùng) để chuyển thành chữ. Hevi không gửi đi đâu khác. Bản ghi cuối cùng được giữ tạm trên máy để dùng cho nút "Thử lại".
+**Nothing happens on a Mac?** Check that Hevi is on in the Accessibility list. If it is, turn it off and on again.
 
-**Gỡ cài đặt?** Thoát Hevi, xoá Hevi.app khỏi Applications.
+**It can't record on Windows?** Go to **Settings → Privacy & security → Microphone** and turn on *Let desktop apps access your microphone*.
 
-## Dành cho lập trình viên
+**It can't paste into one Windows app?** That app runs as administrator. Run Hevi as administrator too.
 
-```sh
-./build.sh   # cần Xcode Command Line Tools; tạo Hevi.app và Hevi.zip
-```
+**Where does my voice go?** Straight from your computer to OpenAI or ElevenLabs, whichever key you use, and nowhere else. The last recording stays on your computer for **Retry Last Recording**.
 
-- `Sources/hevi/main.swift`: ghi âm, gọi API, dán chữ, menu.
-- `Sources/hevi/Hotkey.swift`: logic phím tắt (`hevi --selftest` để kiểm tra).
-- `bench/bench.py`: script so sánh độ chính xác các dịch vụ trên file ghi âm của bạn.
+## Build
 
-Giấy phép MIT.
+- macOS: `./mac/build.sh` needs only the Xcode Command Line Tools. `./mac/build.sh test` runs the tests.
+- Windows: `.\win\build.ps1` needs Rust and the Visual C++ build tools. `.\win\build.ps1 test` runs the tests.
+- `bench/` holds the scripts that compared speech services on Vietnamese recordings.
+
+## License
+
+Hevi is free software under the [GNU General Public License v3.0](LICENSE).
