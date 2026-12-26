@@ -68,7 +68,7 @@ if (-not (cmdkey /list | Select-String 'Hevi API key')) { throw 'The key was not
 $second = Start-Process $release -PassThru; Start-Sleep 2
 $notice = Window '#32770' 'Hevi'
 if ($notice -eq [IntPtr]::Zero) { throw 'No notice from the second copy' }
-Send $notice 0x111 1
+Send $notice 0x10 0 # close: the only button of a message box doesn't have the usual id
 if (-not $second.WaitForExit(5000)) { throw 'The second copy stayed' }
 
 Menu 'menu'
