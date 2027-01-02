@@ -2,7 +2,7 @@
 //! One UI thread owns all state; only network calls and beeps run on other threads.
 
 use crate::logic::{self, Action, Hotkey};
-use crate::{shell, updater};
+use crate::{local, model, shell, updater};
 use std::cell::RefCell;
 use std::mem::{size_of, zeroed};
 use std::ptr::{addr_of, copy_nonoverlapping, null, null_mut};
@@ -19,7 +19,7 @@ use windows_sys::Win32::System::DataExchange::*;
 use windows_sys::Win32::System::Diagnostics::Debug::{Beep, MessageBeep};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::System::Memory::*;
-use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Input::*;
 use windows_sys::Win32::UI::Shell::*;
@@ -29,6 +29,8 @@ const WM_TRAY: u32 = WM_APP + 1;
 const WM_RESULT: u32 = WM_APP + 2; // lparam: Box<Result<String, String>>
 const WM_ASK_KEY: u32 = WM_APP + 3;
 const WM_UPDATED: u32 = WM_APP + 4; // lparam: Box<Result<(), String>>
+const WM_CHOOSE: u32 = WM_APP + 5;
+const WM_USE_LOCAL: u32 = WM_APP + 6;
 const WIM_DATA: u32 = 0x3C0;
 const TIMER_RESTORE: usize = 1;
 const TIMER_MINUTE: usize = 2;
@@ -38,6 +40,9 @@ const CMD_KEY: usize = 2;
 const CMD_QUIT: usize = 3;
 const CMD_ABOUT: usize = 4;
 const CMD_UPDATE: usize = 5;
+const CMD_LOCAL: usize = 6;
+const CMD_CLOUD: usize = 7;
+const CMD_REMOVE_MODEL: usize = 8;
 // Resource ids, see build.rs
 const ICON_READY: usize = 2;
 const ICON_RECORDING: usize = 3;
@@ -45,6 +50,21 @@ const ICON_BUSY: usize = 4;
 const ICON_ERROR: usize = 5;
 const KEY_DIALOG: usize = 10;
 const KEY_FIELD: i32 = 100;
+
+/// Where speech becomes text. A failure never switches it: a user who chose this computer must not have their voice sent away.
+#[derive(PartialEq, Clone, Copy)]
+enum Engine { Local = 1, Cloud = 2 }
+
+/// None until the user chooses. People who saved a key before there was a choice stay on the cloud.
+fn engine() -> Option<Engine> {
+    match shell::load(windows::core::w!("Engine")) {
+        Some(1) => Some(Engine::Local),
+        Some(2) => Some(Engine::Cloud),
+        _ => read_key().map(|_| Engine::Cloud),
+    }
+}
+
+fn set_engine(engine: Engine) { shell::save(windows::core::w!("Engine"), engine as u32); }
 
 struct App {
     hwnd: HWND,
@@ -90,6 +110,9 @@ pub fn run() {
             return;
         }
         updater::clean_up();
+        // Hevi has no window, so Windows may slow it down to save power, and speech would take longer.
+        let full_speed = PROCESS_POWER_THROTTLING_STATE { Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION, ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED, StateMask: 0 };
+        SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &full_speed as *const _ as *const _, size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32);
         // SetPreferredAppMode(AllowDark) has no name, but the menu needs it to follow the dark theme.
         if let Some(allow_dark) = GetProcAddress(LoadLibraryW(w!("uxtheme.dll")), 135 as *const u8) {
             let allow_dark: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(allow_dark);
@@ -115,7 +138,7 @@ pub fn run() {
         }));
         with(|a| a.tray(NIM_ADD));
         // An update restarts the app while nobody is looking: don't open windows then.
-        if !background && read_key().is_none() { PostMessageW(hwnd, WM_ASK_KEY, 0, 0); }
+        if !background && engine().is_none() { PostMessageW(hwnd, WM_CHOOSE, 0, 0); }
 
         SetTimer(hwnd, TIMER_MINUTE, if updater::unused_time().as_secs() < 60 { 1000 } else { 60_000 }, None);
         every_minute(hwnd);
@@ -158,6 +181,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_COMMAND => command(hwnd, wp & 0xFFFF),
         WM_TRAY if matches!(lp as u32, WM_RBUTTONUP | WM_LBUTTONUP) => show_menu(hwnd),
         WM_ASK_KEY => ask_key(hwnd),
+        WM_CHOOSE => choose_engine(hwnd),
+        WM_USE_LOCAL => use_local(hwnd),
         WM_DESTROY => {
             with(|a| { a.restore_clipboard(); a.tray(NIM_DELETE) });
             PostQuitMessage(0);
@@ -204,8 +229,12 @@ impl App {
             Ok(r) => {
                 self.recorder = Some(r);
                 beep(880);
-                // Open the TLS connection while the user speaks; WinHTTP reuses it for the upload.
-                if let Some(key) = read_key() { thread::spawn(move || { let _ = http(logic::host(&key), "HEAD", "/", "", &[]); }); }
+                // Get ready while the user speaks: load the models, or open the TLS connection, which WinHTTP reuses for the upload.
+                match engine() {
+                    Some(Engine::Local) if model::is_installed() => { thread::spawn(|| local::warm_up(&model::folder())); }
+                    Some(Engine::Cloud) => if let Some(key) = read_key() { thread::spawn(move || { let _ = http(logic::host(&key), "HEAD", "/", "", &[]); }); },
+                    _ => {}
+                }
                 self.refresh();
             }
             Err(e) => { self.hotkey.reset(); self.fail(e) }
@@ -225,15 +254,28 @@ impl App {
     fn send(&mut self) {
         let hwnd = self.hwnd as usize;
         let Some(wav) = self.last_wav.clone() else { return };
-        let Some(key) = read_key() else {
-            unsafe { PostMessageW(self.hwnd, WM_ASK_KEY, 0, 0) };
-            return self.refresh();
+        let (engine, key) = (engine(), read_key());
+        // Nothing is ready: ask, and the recording waits for Retry last recording.
+        let ask = match engine {
+            None => Some(WM_CHOOSE),
+            Some(Engine::Cloud) if key.is_none() => Some(WM_ASK_KEY),
+            Some(Engine::Local) if !model::is_installed() => Some(WM_USE_LOCAL),
+            _ => None,
         };
+        if let Some(message) = ask {
+            unsafe { PostMessageW(self.hwnd, message, 0, 0) };
+            return self.refresh();
+        }
         self.pending += 1;
         self.refresh();
         thread::spawn(move || {
-            let r = logic::request(&key, &wav);
-            let result = http(logic::host(&key), "POST", r.path, &r.headers, &r.body).and_then(|(status, body)| logic::response(status, &body));
+            let result = match key {
+                Some(key) if engine == Some(Engine::Cloud) => {
+                    let r = logic::request(&key, &wav);
+                    http(logic::host(&key), "POST", r.path, &r.headers, &r.body).and_then(|(status, body)| logic::response(status, &body))
+                }
+                _ => local::transcribe(&model::folder(), &wav[logic::WAV_HEADER..]),
+            };
             let result = Box::into_raw(Box::new(result));
             unsafe { if PostMessageW(hwnd as HWND, WM_RESULT, 0, result as LPARAM) == 0 { drop(Box::from_raw(result)); } }
         });
@@ -329,7 +371,16 @@ unsafe fn show_menu(hwnd: HWND) {
     // Only shown when an update couldn't be installed automatically.
     if updating { add(CMD_UPDATE, false, "Updating…"); } else if let Some(version) = updater::failed() { add(CMD_UPDATE, true, &format!("Update to {version}")); }
     add(CMD_RETRY, has_wav, "Retry last recording");
-    add(CMD_KEY, true, "API key…");
+    let (engine, speech) = (engine(), CreatePopupMenu());
+    let choice = |id: usize, on: bool, text: *const u16| { AppendMenuW(speech, MF_STRING | if on { MF_CHECKED } else { 0 }, id, text); };
+    let supported = local::is_supported();
+    choice(CMD_LOCAL, engine == Some(Engine::Local), if supported { w!("On this computer (free)") } else { w!("On this computer (processor too old)") });
+    if !supported { EnableMenuItem(speech, CMD_LOCAL as u32, MF_GRAYED); }
+    choice(CMD_CLOUD, engine == Some(Engine::Cloud), w!("Cloud (OpenAI or ElevenLabs)"));
+    AppendMenuW(speech, MF_SEPARATOR, 0, null());
+    choice(CMD_KEY, false, w!("API key…"));
+    if model::is_installed() { choice(CMD_REMOVE_MODEL, false, w!("Delete downloaded model")); }
+    AppendMenuW(menu, MF_POPUP, speech as usize, w!("Speech recognition"));
     AppendMenuW(menu, MF_SEPARATOR, 0, null());
     add(CMD_ABOUT, true, "About Hevi");
     add(CMD_QUIT, true, "Quit Hevi");
@@ -348,6 +399,12 @@ unsafe fn command(hwnd: HWND, id: usize) {
             with(|a| a.send());
         }
         CMD_KEY => ask_key(hwnd),
+        CMD_LOCAL => use_local(hwnd),
+        CMD_CLOUD => use_cloud(hwnd),
+        CMD_REMOVE_MODEL => {
+            local::unload();
+            if let Err(e) = model::remove() { with(|a| a.fail(e)); }
+        }
         CMD_ABOUT => modal(|| {
             use windows::Win32::UI::{Controls::TDCBF_OK_BUTTON, WindowsAndMessaging::IDOK};
             shell::show(windows::Win32::Foundation::HWND(hwnd), windows::core::w!("About Hevi"), &format!("Hevi {}", updater::VERSION), &shell::copyright(), TDCBF_OK_BUTTON, IDOK);
@@ -373,6 +430,7 @@ unsafe fn every_minute(hwnd: HWND) {
         if a.recorder.is_some() || a.pending > 0 || a.updating || a.clipboard.is_some() || MODAL.load(Ordering::Relaxed) { a.last_used = Instant::now(); }
         a.last_used.elapsed() > updater::unused_time()
     });
+    if with(|a| a.recorder.is_none() && a.pending == 0 && a.last_used.elapsed().as_secs() > 600) == Some(true) { local::unload(); }
     if unused == Some(true) && updater::is_ready() { restart(hwnd, true); }
 }
 
@@ -394,6 +452,55 @@ unsafe fn restart(hwnd: HWND, background: bool) {
 unsafe fn update_failed(hwnd: HWND, reason: &str) {
     let text = wide(&format!("Couldn’t update Hevi\n\n{reason}\n\nYou can download the new version and replace the app yourself. Open the download page?"));
     modal(|| if MessageBoxW(hwnd, text.as_ptr(), w!("Hevi"), MB_YESNO | MB_ICONWARNING) == IDYES { shell::open(updater::PAGE); });
+}
+
+// ---- On this computer or in the cloud ----
+
+unsafe fn choose_engine(hwnd: HWND) {
+    if !local::is_supported() { return ask_key(hwnd); }
+    use windows::core::{w, HSTRING, PCWSTR};
+    use windows::Win32::UI::Controls::*;
+    let local = HSTRING::from(format!("On this computer\nFree, works offline, and your voice never leaves your computer. Downloads {} MB once. Makes more mistakes, above all with English words inside Vietnamese.", model::MEGABYTES));
+    let buttons = [
+        TASKDIALOG_BUTTON { nButtonID: CMD_LOCAL as i32, pszButtonText: PCWSTR(local.as_ptr()) },
+        TASKDIALOG_BUTTON { nButtonID: CMD_CLOUD as i32, pszButtonText: w!("In the cloud\nThe most accurate. Needs your own OpenAI or ElevenLabs API key, about $3 a month for 30 minutes a day.") },
+    ];
+    let config = TASKDIALOGCONFIG {
+        cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
+        hwndParent: windows::Win32::Foundation::HWND(hwnd),
+        dwFlags: TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION,
+        dwCommonButtons: TDCBF_CANCEL_BUTTON,
+        pszWindowTitle: w!("Hevi"),
+        pszMainInstruction: w!("How should Hevi turn your voice into text?"),
+        pszContent: w!("You can change this at any time: click the microphone in the notification area, then Speech recognition."),
+        cButtons: buttons.len() as u32,
+        pButtons: buttons.as_ptr(),
+        ..Default::default()
+    };
+    let mut button = 0;
+    modal(|| { let _ = TaskDialogIndirect(&config, Some(&mut button), None, None); });
+    match button as usize {
+        CMD_LOCAL => use_local(hwnd),
+        CMD_CLOUD => use_cloud(hwnd),
+        _ => {}
+    }
+}
+
+unsafe fn use_local(hwnd: HWND) {
+    let mut ready = Ok(model::is_installed());
+    if ready == Ok(false) { modal(|| ready = model::download(windows::Win32::Foundation::HWND(hwnd))); }
+    match ready {
+        Ok(true) => {
+            set_engine(Engine::Local);
+            with(|a| { a.error = None; a.refresh() });
+        }
+        Ok(false) => {}
+        Err(e) => { with(|a| a.fail(e)); }
+    }
+}
+
+unsafe fn use_cloud(hwnd: HWND) {
+    if read_key().is_some() { set_engine(Engine::Cloud) } else { ask_key(hwnd) }
 }
 
 // ---- API key ----
@@ -419,6 +526,7 @@ unsafe extern "system" fn key_dialog(dialog: HWND, msg: u32, wp: WPARAM, _: LPAR
             } else if !key.is_empty() && !write_key(key) {
                 MessageBoxW(dialog, w!("Couldn’t save the key in Windows Credential Manager."), w!("Hevi"), MB_ICONERROR);
             } else {
+                if !key.is_empty() { set_engine(Engine::Cloud); }
                 EndDialog(dialog, 1);
             }
             1

@@ -63,9 +63,12 @@ impl Hotkey {
     pub fn reset(&mut self) { *self = Self::new(); }
 }
 
+/// Bytes before the samples in the file that `wav` makes.
+pub const WAV_HEADER: usize = 44;
+
 /// 16 kHz mono PCM16 samples to a WAV file.
 pub fn wav(pcm: &[u8]) -> Vec<u8> {
-    let mut w = Vec::with_capacity(44 + pcm.len());
+    let mut w = Vec::with_capacity(WAV_HEADER + pcm.len());
     w.extend(b"RIFF");
     w.extend((36 + pcm.len() as u32).to_le_bytes());
     w.extend(b"WAVEfmt ");
@@ -139,6 +142,7 @@ mod tests {
         assert_eq!(w.len(), 48);
         assert_eq!(&w[4..8], &40u32.to_le_bytes());
         assert_eq!(&w[40..], &[4, 0, 0, 0, 1, 2, 3, 4]);
+        assert_eq!(&w[WAV_HEADER..], &[1, 2, 3, 4]);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 /dist/
 .build/
 win/target/
+shared/tinyasr/
 .signing/
 .DS_Store
 .env

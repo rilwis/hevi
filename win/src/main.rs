@@ -1,7 +1,10 @@
 #![windows_subsystem = "windows"]
 #![cfg_attr(not(windows), allow(dead_code))] // lets `cargo test` run logic.rs on a Mac
 
+mod local;
 mod logic;
+#[cfg(windows)]
+mod model;
 #[cfg(windows)]
 mod shell;
 #[cfg(all(test, windows))]

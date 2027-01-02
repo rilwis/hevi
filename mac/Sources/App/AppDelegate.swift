@@ -9,6 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let errorItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     /// Only shown when an update couldn't be installed automatically.
     private let updateItem = NSMenuItem(title: "", action: #selector(update), keyEquivalent: "")
+    private let localItem = NSMenuItem(title: "On This Mac (Free)", action: #selector(useLocal), keyEquivalent: "")
+    private let cloudItem = NSMenuItem(title: "Cloud (OpenAI or ElevenLabs)", action: #selector(useCloud), keyEquivalent: "")
+    private let removeItem = NSMenuItem(title: "Delete Downloaded Model", action: #selector(removeModel), keyEquivalent: "")
+    private let modelWindow = ModelWindow()
     private let updater = Updater()
     private var isUpdating = false
     private var hotkey = Hotkey()
@@ -20,12 +24,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = editMenu()
+        let engines = NSMenu()
+        for item in [
+            localItem,
+            cloudItem,
+            .separator(),
+            NSMenuItem(title: "API Key…", action: #selector(askKey), keyEquivalent: ""),
+            removeItem,
+        ] { engines.addItem(item) }
+        let engineItem = NSMenuItem(title: "Speech Recognition", action: nil, keyEquivalent: "")
+        engineItem.submenu = engines
         let menu = NSMenu()
         for item in [
             errorItem,
             updateItem,
             NSMenuItem(title: "Retry Last Recording", action: #selector(retry), keyEquivalent: ""),
-            NSMenuItem(title: "API Key…", action: #selector(askKey), keyEquivalent: ""),
+            engineItem,
             .separator(),
             NSMenuItem(title: "About Hevi", action: #selector(showAbout), keyEquivalent: ""),
             NSMenuItem(title: "Quit Hevi", action: #selector(NSApplication.terminate), keyEquivalent: "q"),
@@ -33,12 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         errorItem.isHidden = true
         status.menu = menu
         setIcon("mic")
+        refreshEngine()
 
         updater.onChange = { [weak self] in self?.refreshUpdate() }
         // The updater looks once a minute, so count the last minute too: a short dictation must not go unnoticed.
         updater.isBusy = { [weak self] in
             guard let self else { return false }
-            return recorder != nil || pending > 0 || isUpdating || NSApp.modalWindow != nil || Date().timeIntervalSince(lastUsed) < 90
+            return recorder != nil || pending > 0 || isUpdating || modelWindow.isDownloading || NSApp.modalWindow != nil || Date().timeIntervalSince(lastUsed) < 90
         }
         updater.start()
         refreshUpdate()
@@ -46,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // An update restarts the app while nobody is looking: don't open windows then.
         if !CommandLine.arguments.contains(Updater.backgroundFlag) {
             AVCaptureDevice.requestAccess(for: .audio) { _ in }
-            if Keychain.get() == nil { askKey() }
+            if Engine.current == nil { chooseEngine() }
         }
         waitForAccessibility()
     }
@@ -100,7 +115,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             recorder = try AVAudioRecorder(url: currentWav, settings: settings)
             guard recorder?.record() == true else { throw AppError(errorDescription: "Can’t record. Check the Microphone permission.") }
             NSSound(named: "Tink")?.play()
-            if let key = Keychain.get() { Transcriber.warmUp(key) }
+            switch Engine.current {
+            case .local: if LocalModel.isInstalled { Task { await LocalTranscriber.shared.warmUp() } }
+            case .cloud: if let key = Keychain.get() { Transcriber.warmUp(key) }
+            case nil: break
+            }
             setIcon("mic.fill", tint: .systemRed)
         } catch {
             recorder = nil
@@ -120,7 +139,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func retry() { send() }
 
     private func send() {
-        guard let key = Keychain.get() else { return askKey() }
+        // Nothing is ready: ask, and the recording waits for Retry Last Recording.
+        setIcon("mic")
+        guard let engine = Engine.current else { return chooseEngine() }
+        let key = engine == .cloud ? Keychain.get() : nil
+        if engine == .cloud, key == nil { return askKey() }
+        if engine == .local, !LocalModel.isInstalled { return useLocal() }
         guard FileManager.default.fileExists(atPath: lastWav.path) else { return }
         lastUsed = Date()
         pending += 1
@@ -128,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             defer { pending -= 1 }
             do {
-                let text = try await Transcriber.transcribe(lastWav, key: key)
+                let text = if let key { try await Transcriber.transcribe(lastWav, key: key) } else { try await LocalTranscriber.shared.transcribe(lastWav) }
                 if !text.isEmpty { paste(text) }
                 errorItem.isHidden = true
                 setIcon("mic")
@@ -148,6 +172,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status.button?.contentTintColor = tint
     }
 
+    // Speech recognition
+
+    private func refreshEngine() {
+        let engine = Engine.current
+        localItem.state = engine == .local ? .on : .off
+        cloudItem.state = engine == .cloud ? .on : .off
+        removeItem.isHidden = !LocalModel.isInstalled
+    }
+
+    private func chooseEngine() {
+        let alert = NSAlert()
+        alert.messageText = "How should Hevi turn your voice into text?"
+        alert.informativeText = """
+        On This Mac: free, works offline, and your voice never leaves your computer. Downloads \(LocalModel.megabytes) MB once. Makes more mistakes, above all with English words inside Vietnamese.
+
+        Cloud: the most accurate. Needs your own OpenAI or ElevenLabs API key, about $3 a month for 30 minutes a day.
+
+        You can change this at any time from the microphone in the menu bar.
+        """
+        for title in ["On This Mac", "Cloud", "Later"] { alert.addButton(withTitle: title) }
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: useLocal()
+        case .alertSecondButtonReturn: useCloud()
+        default: break
+        }
+    }
+
+    /// The engine changes only once the model is there, so a cancelled download leaves everything as it was.
+    @objc private func useLocal() {
+        Task {
+            do {
+                if !LocalModel.isInstalled {
+                    guard try await modelWindow.run() else { return }
+                    NSSound(named: "Glass")?.play()
+                }
+                Engine.current = .local
+                errorItem.isHidden = true
+            } catch { fail(error) }
+            refreshEngine()
+        }
+    }
+
+    @objc private func useCloud() {
+        if Keychain.get() == nil { return askKey() }
+        Engine.current = .cloud
+        refreshEngine()
+    }
+
+    /// Stays on this Mac without a model: the next recording offers the download again.
+    @objc private func removeModel() {
+        Task {
+            await LocalTranscriber.shared.unload()
+            do { try LocalModel.remove() } catch { fail(error) }
+            refreshEngine()
+        }
+    }
+
     // Windows
 
     @objc private func askKey() {
@@ -162,7 +244,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !key.isEmpty { Keychain.set(key) }
+        guard !key.isEmpty else { return }
+        Keychain.set(key)
+        Engine.current = .cloud
+        refreshEngine()
     }
 
     /// Without the build number, which macOS adds in parentheses. The copyright moves to the credits,

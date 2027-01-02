@@ -113,7 +113,7 @@ pub fn check() -> Result<(), String> {
 
 fn find() -> Result<String, String> {
     let url = TEST_FEED.map_or("https://api.github.com/repos/rilwis/hevi/releases/latest".into(), |f| format!("{f}/latest"));
-    let json = String::from_utf8_lossy(&get(&url, 1 << 20)?).into_owned();
+    let json = String::from_utf8_lossy(&get(&url, 1 << 20, |_| true)?).into_owned();
     let version = json.split("\"tag_name\"").nth(1).and_then(|s| s.split('"').nth(1)).unwrap_or_default();
     let valid = !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit() || b == b'.');
     valid.then(|| version.into()).ok_or("GitHub's answer wasn't understood.".into())
@@ -121,7 +121,7 @@ fn find() -> Result<String, String> {
 
 fn fetch(version: &str) -> Result<PathBuf, String> {
     let base = TEST_FEED.unwrap_or("https://github.com/rilwis/hevi/releases/download");
-    let exe = get(&format!("{base}/{version}/Hevi.exe"), 64 << 20)?;
+    let exe = get(&format!("{base}/{version}/Hevi.exe"), 64 << 20, |_| true)?;
     if !verify(PUBLIC_KEY, version, &exe) {
         return Err("The download isn't signed by the developer.".into());
     }
@@ -160,10 +160,11 @@ pub fn reopen(exe: &Path, background: bool) {
 }
 
 fn offline<E>(_: E) -> String {
-    "Can't reach GitHub.".into()
+    "Can't reach the server.".into()
 }
 
-fn get(url: &str, limit: usize) -> Result<Vec<u8>, String> {
+/// Calls `more` with the number of bytes so far, and stops when it returns false.
+pub fn get(url: &str, limit: usize, more: impl Fn(usize) -> bool) -> Result<Vec<u8>, String> {
     unsafe {
         let session = Handle::new(InternetOpenW(w!("Hevi"), INTERNET_OPEN_TYPE_PRECONFIG.0, None, None, 0)).map_err(offline)?;
         let flags = INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_NO_UI | INTERNET_FLAG_NO_COOKIES;
@@ -171,7 +172,7 @@ fn get(url: &str, limit: usize) -> Result<Vec<u8>, String> {
         let (mut status, mut len) = (0u32, 4u32);
         HttpQueryInfoW(request.0, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, Some(&mut status as *mut u32 as _), &mut len, None).map_err(offline)?;
         if status != 200 {
-            return Err(format!("GitHub answered with error {status}."));
+            return Err(format!("The server answered with error {status}."));
         }
         let mut data = vec![];
         let mut chunk = [0u8; 16 << 10];
@@ -184,6 +185,9 @@ fn get(url: &str, limit: usize) -> Result<Vec<u8>, String> {
             data.extend_from_slice(&chunk[..read as usize]);
             if data.len() > limit {
                 return Err("The download is too large.".into());
+            }
+            if !more(data.len()) {
+                return Err("The download was cancelled.".into());
             }
         }
     }
@@ -205,16 +209,18 @@ impl Drop for Handle {
     }
 }
 
+pub fn sha256(data: &[u8]) -> Option<[u8; 32]> {
+    let mut hash = [0u8; 32];
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut hash) }.is_ok().then_some(hash)
+}
+
 /// The last 64 bytes of the file are an ECDSA P-256 signature (r‖s) over the version and the rest of the file.
 /// The version is part of what is signed, so an old genuine build can't pose as a new one. The key is x‖y.
 pub fn verify(key: &[u8; 64], version: &str, file: &[u8]) -> bool {
     let Some((exe, signature)) = file.split_last_chunk::<64>() else { return false };
     let data = [version.as_bytes(), exe].concat();
     unsafe {
-        let mut hash = [0u8; 32];
-        if BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, &data, &mut hash).is_err() {
-            return false;
-        }
+        let Some(hash) = sha256(&data) else { return false };
         let mut blob = BCRYPT_ECDSA_PUBLIC_P256_MAGIC.to_le_bytes().to_vec();
         blob.extend(32u32.to_le_bytes());
         blob.extend(key);

@@ -51,9 +51,13 @@ function Theme($light) {
     Start-Sleep 1
 }
 
-# First start: it asks for a key and keeps it in Credential Manager
+# First start: it asks where to recognize speech. The cloud needs a key, kept in Credential Manager
 $p = Start-Process $release -PassThru
 Start-Sleep 3
+$choice = Window '#32770' 'Hevi'
+if ($choice -eq [IntPtr]::Zero) { throw 'No choice' }
+ShotWindow $choice 'choice'
+Send $choice 0x466 7
 $title = 'OpenAI or ElevenLabs API key'
 $dialog = Window '#32770' $title
 if ($dialog -eq [IntPtr]::Zero) { throw 'No key dialog' }
@@ -73,6 +77,28 @@ if (-not $second.WaitForExit(5000)) { throw 'The second copy stayed' }
 
 Menu 'menu'
 Theme 0; Menu 'menu-dark'; Theme 1
+
+# On this computer: download, cancel, download again, delete
+$model = "$env:LOCALAPPDATA\Hevi\tinyasr-10"
+function Engine { (Get-ItemProperty 'HKCU:\Software\Hevi').Engine }
+if ((Engine) -ne 2) { throw 'The cloud was not chosen' }
+Command 6
+$download = Window '#32770' 'Hevi'
+if ($download -eq [IntPtr]::Zero) { throw 'No download window' }
+ShotWindow $download 'download'
+Send $download 0x466 2
+if ([Native]::IsWindow($download)) { throw 'The download was not cancelled' }
+if ((Engine) -ne 2) { throw 'Cancelling changed the choice' }
+Command 6
+for ($i = 0; (Engine) -ne 1; $i++) { if ($i -gt 180) { throw 'The download did not finish' }; Start-Sleep 1 }
+if ((Window '#32770' 'Hevi') -ne [IntPtr]::Zero) { throw 'The download window stayed' }
+Get-ChildItem $model | ForEach-Object { "$($_.Length) $($_.Name)" }
+Menu 'menu-local'
+Command 8
+if (Test-Path $model) { throw 'The model was not deleted' }
+Command 7
+if ((Engine) -ne 2) { throw 'Did not go back to the cloud' }
+
 Command 4
 $about = Window '#32770' 'About Hevi'
 if ($about -eq [IntPtr]::Zero) { throw 'No About window' }

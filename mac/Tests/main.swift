@@ -29,5 +29,18 @@ let answer = Data(#"{"words":[{"text":"sai"}],"text":" Ch\u00e0o \"b\u1ea1n\". "
 check((try? Transcriber.text(status: 200, data: answer)) == "Chào \"bạn\".", "answer")
 check((try? Transcriber.text(status: 401, data: Data("bad key".utf8))) == nil && (try? Transcriber.text(status: 200, data: Data("<html>".utf8))) == nil, "bad answers")
 
+print("Local model")
+check((try? LocalTranscriber.words(#"[{"text":"Chào","start":0.1,"end":0.4},{"text":"\"bạn\".","start":0.5,"end":0.9}]"#)) == ["Chào", "\"bạn\"."], "words")
+check((try? LocalTranscriber.words("<html>")) == nil, "bad words")
+let temp = FileManager.default.temporaryDirectory.appending(path: "hevi-tests-\(getpid())")
+try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+let plain = temp.appending(path: "a"), archive = temp.appending(path: "a.gz"), unpacked = temp.appending(path: "b")
+try Data("xin chào".utf8).write(to: plain)
+try Process.run(URL(fileURLWithPath: "/usr/bin/gzip"), arguments: ["-k", plain.path]).waitUntilExit()
+check((try? LocalModel.unpack(archive, to: unpacked)) != nil && (try? Data(contentsOf: unpacked)) == Data("xin chào".utf8), "unpack")
+check((try? LocalModel.unpack(plain, to: unpacked)) == nil && !FileManager.default.fileExists(atPath: unpacked.path), "a damaged file leaves nothing behind")
+check((try? LocalModel.matches(plain, "0a")) == false && (try? LocalModel.matches(plain, "8aaecd06d85c7f743d3545e7b865f3053c647591f95919c1c0b003046d4757aa")) == true, "hash")
+try FileManager.default.removeItem(at: temp)
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

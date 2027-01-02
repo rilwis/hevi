@@ -17,8 +17,18 @@ if [[ -f $dir/module.modulemap && -f $dir/bridging.modulemap ]]; then
   flags+=(-vfsoverlay .build/overlay.yaml -Xcc -ivfsoverlay -Xcc .build/overlay.yaml)
 fi
 
+# TinyASR, the speech recognition that runs on this Mac.
+../shared/tinyasr.sh
+tinyasr=../shared/tinyasr
+library=$tinyasr/target/aarch64-apple-darwin/release/libtinyasr.a
+if [[ ! -f $library ]]; then
+  rustup target add aarch64-apple-darwin
+  cargo build --quiet --release --features c-api --manifest-path $tinyasr/Cargo.toml --target aarch64-apple-darwin
+fi
+flags+=(-import-objc-header Sources/Core/Bridge.h -Xcc -I$tinyasr/include)
+
 if [[ ${1:-} == test ]]; then
-  swiftc $flags -O Sources/Core/*.swift Tests/main.swift -o .build/tests
+  swiftc $flags -O Sources/Core/*.swift Tests/main.swift $library -o .build/tests
   exec .build/tests
 fi
 
@@ -31,12 +41,8 @@ app=../dist/Hevi.app
 out=$app/Contents
 rm -rf $app
 mkdir -p $out/{MacOS,Resources}
-# Both Apple Silicon and Intel: 1.0.0 already runs on Intel Macs.
-build() { swiftc $flags -target $1-apple-macosx13.0 -Osize -wmo -Xlinker -dead_strip Sources/*/*.swift -o .build/Hevi-$1 }
-build x86_64 & intel=$!
-build arm64
-wait $intel
-lipo -create .build/Hevi-{arm64,x86_64} -output $out/MacOS/Hevi
+# Apple Silicon only: an Intel version would double the size.
+swiftc $flags -target arm64-apple-macosx13.0 -Osize -wmo -Xlinker -dead_strip Sources/*/*.swift $library -o $out/MacOS/Hevi
 strip -x $out/MacOS/Hevi
 cp Resources/Info.plist $out/
 cp Resources/AppIcon.icns $out/Resources/
