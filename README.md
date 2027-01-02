@@ -4,7 +4,7 @@ Type Vietnamese with your voice, in any app. Hold a key, talk, let go: the text 
 
 **Download:** [macOS](https://github.com/rilwis/hevi/releases/latest/download/Hevi.dmg) · [Windows](https://github.com/rilwis/hevi/releases/latest/download/Hevi.exe)
 
-- Free and very small: less than 2 MB.
+- Free and very small: the download is 0.5 MB on a Mac and 1.3 MB on Windows.
 - Understands English words inside Vietnamese sentences and adds punctuation.
 - Works offline and free, with speech recognition on your own computer.
 - Or uses your own OpenAI or ElevenLabs key, for the best accuracy. Hevi has no server and collects nothing.
