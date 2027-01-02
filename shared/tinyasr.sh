@@ -9,7 +9,8 @@ rm -rf tinyasr
 git init -q tinyasr
 cd tinyasr
 git remote add origin https://github.com/dkaraush/tinyasr
-git sparse-checkout set --no-cone /src /include /Cargo.toml /LICENSE
+# Not as arguments: Git Bash on Windows would turn /src into C:/Program Files/Git/src.
+printf '%s\n' /src /include /Cargo.toml /LICENSE | git sparse-checkout set --no-cone --stdin
 git fetch -q --depth 1 --filter=blob:none origin $commit
 git checkout -q FETCH_HEAD
 echo $commit > .commit
