@@ -21,8 +21,6 @@ You need macOS 13 or later and an Apple Silicon chip (M1 or later). It doesn't r
 4. Choose **On This Mac** or **Cloud** (see [below](#on-your-computer-or-in-the-cloud)) and allow the **Microphone**.
 5. Turn on **Hevi** in **System Settings → Privacy & Security → Accessibility**. Hevi needs this to see the hotkey and to paste into other apps.
 
-**Coming from 1.0.0?** Hevi now has a fixed signature, so macOS asks once more. Remove Hevi from the Accessibility list, add it again, and click **Always Allow** if macOS asks about the saved key. Later updates keep these permissions.
-
 ### Windows
 
 You need 64-bit Windows 10 or 11, and a keyboard with a Right Ctrl key.
@@ -42,7 +40,7 @@ Hevi can turn speech into text in two ways. To change it, click the microphone, 
 
 | | On your computer | Cloud |
 |---|---|---|
-| Price | Free | About $3 a month for 30 minutes a day |
+| Price | Free | About $3 a month for 30 minutes a day, or free with a little use of ElevenLabs |
 | Works offline | Yes, after one 76 MB download | No |
 | Your voice | Never leaves your computer | Goes to OpenAI or ElevenLabs |
 | Wrong words in our Vietnamese test | About 10 in 100 | 1 to 2 in 100 |
@@ -59,9 +57,9 @@ For the cloud you need one of these:
 |---|---|---|
 | Where | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | [elevenlabs.io](https://elevenlabs.io) → Developers → API Keys, with *Speech to Text* allowed |
 | Vietnamese | Very good | Best, above all with English words mixed in |
-| Price, about | $0.003 per minute | $0.0035 per minute, with a free monthly amount |
+| Price, about | $0.003 per minute | $0.0035 per minute. The free plan has 10,000 credits a month |
 
-Talking 30 minutes a day costs about $3 a month. Hevi sees which key it is. To change it, click the microphone, then **Speech Recognition → API Key…**. The key is kept in Keychain on a Mac and in Credential Manager on Windows.
+The free plan of ElevenLabs, with 10,000 credits every month, is enough for light personal use. Talking 30 minutes a day costs about $3 a month. Hevi sees which key it is. To change it, click the microphone, then **Speech Recognition → API Key…**. The key is kept in Keychain on a Mac and in Credential Manager on Windows.
 
 ## Use
 
@@ -83,13 +81,6 @@ Hevi pastes through the clipboard, then puts back what you had there.
 **It can't paste into one Windows app?** That app runs as administrator. Run Hevi as administrator too.
 
 **Where does my voice go?** With recognition on your computer, nowhere. With the cloud, straight from your computer to OpenAI or ElevenLabs, whichever key you use, and nowhere else. The last recording stays on your computer for **Retry Last Recording**.
-
-## Build
-
-- macOS: `./mac/build.sh` needs the Xcode Command Line Tools and [Rust](https://rustup.rs). `./mac/build.sh test` runs the tests.
-- Windows: `.\win\build.ps1` needs Rust, the Visual C++ build tools and [Git](https://git-scm.com). `.\win\build.ps1 test` runs the tests.
-- The first build downloads the source of TinyASR.
-- `bench/` holds the scripts that compared speech services on Vietnamese recordings.
 
 ## License
 
