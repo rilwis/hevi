@@ -1,6 +1,8 @@
-# Hevi
+<h1><img src="docs/icon.webp" width="40" align="top" alt=""> Hevi</h1>
 
-Type Vietnamese with your voice, in any app. Hold a key, talk, let go: the text appears at the cursor.
+Type English and Vietnamese with your voice, in any app. Hold a key, talk, let go: the text appears at the cursor.
+
+![Hevi: type English and Vietnamese with your voice. Free for macOS and Windows.](docs/social-image.webp)
 
 **Download:** [macOS](https://github.com/rilwis/hevi/releases/latest/download/Hevi.dmg) · [Windows](https://github.com/rilwis/hevi/releases/latest/download/Hevi.exe)
 

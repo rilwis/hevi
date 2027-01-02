@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<rect width="1200" height="630" fill="#d9261c"/>
+<g transform="translate(686 50) scale(16.5)"><rect x="12" y="5" width="8" height="14" rx="4" fill="#ffcc00"/><path d="M8.5 15a7.5 7.5 0 0 0 15 0M16 22.5v4M11.5 26.5h9" fill="none" stroke="#ffcc00" stroke-width="2.4" stroke-linecap="round"/></g>
+<g font-family="Avenir Next" fill="#fff">
+<text x="80" y="208" font-size="150" font-weight="700" letter-spacing="-4">Hevi</text>
+<text font-size="54" font-weight="600" letter-spacing="-1"><tspan x="84" y="316">Type English &amp; Vietnamese</tspan><tspan x="84" y="384">with your voice</tspan></text>
+<text font-size="31" font-weight="500"><tspan x="84" y="464">Hold a key, talk, let go: the text appears</tspan><tspan x="84" y="506">at the cursor, in any app.</tspan></text>
+<text x="84" y="570" font-size="27" font-weight="600" fill="#ffcc00">Free for macOS and Windows</text>
+</g></svg>
